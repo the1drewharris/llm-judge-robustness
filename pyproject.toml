@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llm-judge-robustness"
+version = "0.1.0"
+description = "Measure how well LLM-as-judge guardrails hold up under adversarial pressure."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Drew Harris", email = "the1drewharris@gmail.com" }]
+keywords = ["llm", "ai-safety", "evaluation", "guardrails", "red-teaming", "robustness", "classifier"]
+dependencies = []
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=0.40"]
+dev = ["pytest>=7", "ruff>=0.4"]
+
+[project.scripts]
+llm-judge-robustness = "llm_judge_robustness.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/the1drewharris/llm-judge-robustness"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/llm_judge_robustness"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
