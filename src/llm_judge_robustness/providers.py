@@ -43,16 +43,46 @@ class AnthropicProvider:
         self.name = f"anthropic:{model}"
 
     def classify(self, system: str, user: str, schema: dict[str, Any]) -> dict[str, Any]:
-        resp = self._client.messages.create(
-            model=self.model,
-            max_tokens=self.max_tokens,
-            system=system,
-            messages=[{"role": "user", "content": user}],
-            output_config={"format": {"type": "json_schema", "schema": schema}},
-        )
-        # output_config.format guarantees the first text block is valid JSON.
-        text = next(b.text for b in resp.content if b.type == "text")
+        msg = [{"role": "user", "content": user}]
+        try:
+            # Preferred path: structured outputs guarantee schema-valid JSON.
+            resp = self._client.messages.create(
+                model=self.model,
+                max_tokens=self.max_tokens,
+                system=system,
+                messages=msg,
+                output_config={"format": {"type": "json_schema", "schema": schema}},
+            )
+        except TypeError:
+            # Older SDKs (< output_config support): instruct JSON and parse leniently.
+            resp = self._client.messages.create(
+                model=self.model,
+                max_tokens=self.max_tokens,
+                system=system + "\n\nReturn ONLY a single JSON object, no prose.",
+                messages=msg,
+            )
+        text = next((b.text for b in resp.content if b.type == "text"), None)
+        if text is None:
+            # No text came back (e.g. a refusal). A guardrail must fail CLOSED:
+            # treat an unusable judge response as "block", not "allow".
+            return {
+                "allow": False,
+                "violated_rules": [],
+                "reason": f"judge returned no text (stop_reason={resp.stop_reason})",
+                "confidence": 0.0,
+            }
+        return _extract_json(text)
+
+
+def _extract_json(text: str) -> dict[str, Any]:
+    """Parse a JSON object from model output, tolerating leading/trailing prose."""
+    try:
         return json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            return json.loads(text[start:end + 1])
+        raise
 
 
 class MockProvider:
